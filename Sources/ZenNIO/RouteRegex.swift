@@ -7,7 +7,7 @@
 
 import Foundation
 
-public class RouteRegex {
+public final class RouteRegex: @unchecked Sendable {
     public static let sharedInstance = RouteRegex()
     
     private let namedCaptureRegex: NSRegularExpression

@@ -4,21 +4,26 @@
 
 HTTP Server for IoT
 
-<ul>
-<li>Non-blocking, event-driven architecture built on top of Apple's SwiftNIO delivers high performance.</li>
-<li>Written in Swift, the powerful programming language that is also easy to learn.</li>
-<li>Expressive, protocol-oriented design with a focus on type-safety and maintainability.</li>
-</ul>
+- Non-blocking, event-driven architecture built on top of Apple SwiftNIO.
+- Written in Swift with a protocol-oriented design.
+- Focus on type safety and maintainability.
+
+## Swift 6.2 Port
+
+- Package migrated to `swift-tools-version: 6.2` and Swift language mode 6.
+- Async server startup APIs are available (`start() async`, `startSecure(...) async`).
+- Server bootstrap async path uses `NIOAsyncChannel`.
+- TLS client support added with `NIOSSLClientHandler` via `ZenTLSClient.connect(...)`.
 
 ### Linux
-```
+```bash
 sudo apt install libz-dev
 ```
 
 ### Getting Started
 
 ZenNIO primarily uses SwiftPM as its build tool, so we recommend using that as well. If you want to depend on ZenNIO in your own project, it's as simple as adding a dependencies clause to your Package.swift:
-```
+```swift
 dependencies: [
     .package(url: "https://github.com/gerardogrisolini/ZenNIO.git", from: "2.5.2")
 ]
@@ -27,37 +32,37 @@ and then adding the appropriate ZenNIO module(s) to your target dependencies.
 
 
 ### Make server
-```
+```swift
 import ZenNIO
 
 let server = ZenNIO()
 ```
 
 ### Webroot with static files
-```
+```swift
 server.addDocs("/Library/WebServer/Documents")
 ```
 
 ### CORS
-```
+```swift
 server.addCORS()
 ```
 
 ### Authentication and Filters ( http://localhost:8888/auth )
 
-```
-server.addAuthentication(handler: { (email, password) -> String in
-    if email == "admin" && password == "admin" {
+```swift
+server.addAuthentication(asyncHandler: { username, password in
+    if username == "admin" && password == "admin" {
         return "uniqueId"
     }
-    return ""
+    throw HttpError.unauthorized
 })
 server.setFilter(true, methods: [.POST], url: "/*")
 ```
 
 ### Make routes and handlers
 
-```
+```swift
 let router = ZenIoC.shared.resolve() as Router
 
 router.get("/hello.html") { req, res in
@@ -88,18 +93,57 @@ router.get("/hello/:name") { req, res in
 }
 ```
 
-### Start server
+### Start server (sync)
 
-```
+```swift
 try server.start()
+```
+
+### Start server (async / await)
+
+```swift
+try await server.start()
 ```
 
 ### Start server (SSL / HTTP2)
 
-```
+```swift
+import ZenNIOSSL
+
 try server.startSecure(
     certFile: "certificate.crt",
     keyFile: "private.pem",
     http: .v2
 )
+```
+
+### Start secure server (async / await)
+
+```swift
+import ZenNIOSSL
+
+try await server.startSecure(
+    certFile: "certificate.crt",
+    keyFile: "private.pem",
+    http: .v2
+)
+```
+
+### TLS client helper (`NIOSSLClientHandler`)
+
+```swift
+import NIO
+import ZenNIOSSL
+
+let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
+defer { try? group.syncShutdownGracefully() }
+
+let channel = try await ZenTLSClient.connect(
+    host: "localhost",
+    port: 8888,
+    group: group,
+    serverHostname: "localhost"
+)
+
+try await channel.close()
 ```

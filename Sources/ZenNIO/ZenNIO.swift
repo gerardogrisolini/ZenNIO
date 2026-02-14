@@ -6,12 +6,19 @@
 //
 
 import Dispatch
-import NIO
-import NIOHTTP1
+@preconcurrency import NIO
+@preconcurrency import NIOHTTP1
 import Logging
 
+final class UnsafeErrorHandlerBox: @unchecked Sendable {
+    let value: ErrorHandler?
+    
+    init(_ value: ErrorHandler?) {
+        self.value = value
+    }
+}
 
-public class ZenNIO {
+public class ZenNIO: @unchecked Sendable {
     public var logger: Logger
     public let port: Int
     public let host: String
@@ -22,10 +29,10 @@ public class ZenNIO {
     public var channel: Channel?
     public var errorHandler: ErrorHandler? = nil
 
-    public static var http: HttpProtocol = .v1
-    public static var htdocsPath: String = ""
-    static var cors = false
-    static var session = false
+    public nonisolated(unsafe) static var http: HttpProtocol = .v1
+    public nonisolated(unsafe) static var htdocsPath: String = ""
+    nonisolated(unsafe) static var cors = false
+    nonisolated(unsafe) static var session = false
     
     public init(
         host: String = "::1",
@@ -73,6 +80,20 @@ public class ZenNIO {
         addSession()
         ZenIoC.shared.register { HtmlProvider() as HtmlProtocol }
         Authentication(handler: handler).makeRoutesAndHandlers()
+    }
+    
+    public func addAuthentication(asyncHandler: @escaping AsyncLogin) {
+        addAuthentication { [eventLoopGroup] username, password in
+            let promise = eventLoopGroup.next().makePromise(of: String.self)
+            Task {
+                do {
+                    promise.succeed(try await asyncHandler(username, password))
+                } catch {
+                    promise.fail(error)
+                }
+            }
+            return promise.futureResult
+        }
     }
     
     public func setFilter(_ value: Bool, methods: [HTTPMethod], url: String) {
@@ -131,11 +152,68 @@ public class ZenNIO {
         try channel?.closeFuture.wait()
     }
     
+    public func start() async throws {
+        do {
+            let fileIO = self.fileIO
+            let errorHandler = UnsafeErrorHandlerBox(self.errorHandler)
+            let bootstrap = ServerBootstrap(group: eventLoopGroup)
+                .serverChannelOption(ChannelOptions.backlog, value: 256)
+                .serverChannelOption(ChannelOptions.socket(SocketOptionLevel(SOL_SOCKET), SO_REUSEADDR), value: 1)
+                .childChannelOption(ChannelOptions.socket(IPPROTO_TCP, TCP_NODELAY), value: 1)
+                .childChannelOption(ChannelOptions.socket(SocketOptionLevel(SOL_SOCKET), SO_REUSEADDR), value: 1)
+                .childChannelOption(ChannelOptions.maxMessagesPerRead, value: 1)
+                .childChannelOption(ChannelOptions.allowRemoteHalfClosure, value: true)
+            
+            let server: NIOAsyncChannel<Channel, Never> = try await bootstrap.bind(host: host, port: port) { channel in
+                channel.pipeline.configureHTTPServerPipeline(withErrorHandling: true).flatMap { () -> EventLoopFuture<Channel> in
+                    channel.pipeline.addHandlers([
+                        HttpResponseCompressor(),
+                        ServerHandler(fileIO: fileIO, errorHandler: errorHandler.value)
+                    ]).map {
+                        channel
+                    }
+                }
+            }
+            channel = server.channel
+            
+            guard let channel, let localAddress = channel.localAddress else {
+                fatalError("Address was unable to bind.")
+            }
+            
+            (ZenIoC.shared.resolve() as Router).addDefaultPage()
+
+            let log = "☯️ ZenNIO started on http://\(localAddress.ipAddress!):\(localAddress.port!) with \(numOfThreads) threads"
+            logger.info(Logger.Message(stringLiteral: log))
+
+            try await server.executeThenClose { inbound in
+                for try await _ in inbound {
+                    // child channels are handled by the configured pipeline handlers
+                }
+            }
+        } catch {
+            try? await threadPool?.shutdownGracefully()
+            try? await eventLoopGroup.shutdownGracefully()
+            throw error
+        }
+        
+        try? await threadPool?.shutdownGracefully()
+        try? await eventLoopGroup.shutdownGracefully()
+    }
+    
     public func stop() {
         channel?.flush()
         channel?.close().whenComplete({ result in
             let log = "☯️ ZenNIO terminated"
             self.logger.info(Logger.Message(stringLiteral: log))
         })
+    }
+    
+    public func stop() async throws {
+        channel?.flush()
+        if let channel {
+            try await channel.close().get()
+        }
+        let log = "☯️ ZenNIO terminated"
+        logger.info(Logger.Message(stringLiteral: log))
     }
 }

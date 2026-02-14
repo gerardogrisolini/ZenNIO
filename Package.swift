@@ -1,4 +1,4 @@
-// swift-tools-version:5.1
+// swift-tools-version:6.2
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription
@@ -6,18 +6,19 @@ import PackageDescription
 let package = Package(
     name: "ZenNIO",
     platforms: [
-		.macOS(.v10_14)
+        .macOS(.v10_15),
+        .iOS(.v13),
+        .watchOS(.v6)
     ],
     products: [
-        .library(name: "ZenNIO", targets: ["ZenNIO"]),
-        .library(name: "ZenNIOSSL", targets: ["ZenNIOSSL"])
+        .library(name: "ZenNIO", targets: ["ZenNIO"])
     ],
     dependencies: [
-		.package(url: "https://github.com/apple/swift-nio.git", from: "2.23.0"),
-		.package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.9.2"),
-		.package(url: "https://github.com/apple/swift-nio-http2.git", from: "1.15.0"),
-		.package(url: "https://github.com/apple/swift-nio-extras.git", from: "1.7.0"),
-		.package(url: "https://github.com/apple/swift-log.git", from: "1.4.0")
+        .package(url: "https://github.com/apple/swift-nio.git", from: "2.94.1"),
+        .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.36.0"),
+        .package(url: "https://github.com/apple/swift-nio-http2.git", from: "1.39.1"),
+        .package(url: "https://github.com/apple/swift-nio-extras.git", from: "1.32.1"),
+        .package(url: "https://github.com/apple/swift-log.git", from: "1.9.1")
     ],
     targets: [
         .target(
@@ -28,6 +29,10 @@ let package = Package(
                 .product(name: "NIOHTTP1", package: "swift-nio"),
                 .product(name: "NIOHTTPCompression", package: "swift-nio-extras"),
                 .product(name: "Logging", package: "swift-log")
+            ],
+            swiftSettings: [
+                .enableExperimentalFeature("StrictConcurrency=complete"),
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault")
             ]
         ),
         .target(
@@ -36,16 +41,20 @@ let package = Package(
                 "ZenNIO",
                 .product(name: "NIOSSL", package: "swift-nio-ssl"),
                 .product(name: "NIOHTTP2", package: "swift-nio-http2")
+            ],
+            swiftSettings: [
+                .enableExperimentalFeature("StrictConcurrency=complete"),
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault")
             ]
         ),
         .testTarget(
             name: "ZenNIOTests",
-            dependencies: [
-                "ZenNIO",
-                "ZenNIOSSL"
+            dependencies: ["ZenNIO", "ZenNIOSSL"],
+            swiftSettings: [
+                .enableExperimentalFeature("StrictConcurrency=complete"),
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault")
             ]
         )
     ],
-    swiftLanguageVersions: [.v5]
+    swiftLanguageModes: [.v6]
 )
-

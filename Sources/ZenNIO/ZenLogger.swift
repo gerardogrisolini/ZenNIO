@@ -9,15 +9,15 @@ import Foundation
 import Logging
 
 
-public enum Target {
+public enum Target: Sendable {
     case console, file
 }
 
 /// Outputs logs to a `Console`.
 public struct ZenLogger: LogHandler {
-    public static var path: String = "\(FileManager.default.currentDirectoryPath)/logs"
-    private static var fmtDay = DateFormatter()
-    private static var fmt = DateFormatter()
+    public nonisolated(unsafe) static var path: String = "\(FileManager.default.currentDirectoryPath)/logs"
+    private nonisolated(unsafe) static var fmtDay = DateFormatter()
+    private nonisolated(unsafe) static var fmt = DateFormatter()
     
     public let label: String
 
@@ -73,6 +73,7 @@ public struct ZenLogger: LogHandler {
         level: Logger.Level,
         message: Logger.Message,
         metadata: Logger.Metadata?,
+        source: String,
         file: String,
         function: String,
         line: UInt

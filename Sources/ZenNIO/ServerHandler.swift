@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import NIO
+@preconcurrency import NIO
 import NIOHTTP1
 import Logging
 
@@ -31,7 +31,7 @@ public enum State {
     }
 }
 
-open class ServerHandler: ChannelInboundHandler {
+open class ServerHandler: ChannelInboundHandler, @unchecked Sendable {
     public typealias InboundIn = HTTPServerRequestPart
     public typealias OutboundOut = HTTPServerResponsePart
     
@@ -63,20 +63,24 @@ open class ServerHandler: ChannelInboundHandler {
             self.state.requestComplete()
             
             var request = HttpRequest(head: infoSavedRequestHead, body: savedBodyBytes)
+            let loopBoundContext = NIOLoopBound(context, eventLoop: context.eventLoop)
+            let requestHead = request.head
             guard let route = router.getRoute(request: &request) else {
                 return processFile(ctx: context, request: infoSavedRequestHead).whenFailure { err in
-                    self.responseError(context, request.head, err).whenComplete { _ in}
+                    let context = loopBoundContext.value
+                    self.responseError(context, requestHead, err).whenComplete { _ in}
                 }
             }
 
             request.clientIp = context.channel.remoteAddress!.description
             request.eventLoop = context.eventLoop
             processRequest(allocator: context.channel.allocator, request: request, route: route).whenComplete { res in
+                let context = loopBoundContext.value
                 switch res {
                 case .success(let response):
                     self.processResponse(ctx: context, response: response)
                 case .failure(let err):
-                    self.responseError(context, request.head, err).whenComplete { _ in}
+                    self.responseError(context, requestHead, err).whenComplete { _ in}
                 }
             }
         }
@@ -157,7 +161,9 @@ open class ServerHandler: ChannelInboundHandler {
         
         let promise = self.keepAlive ? promise : (promise ?? context.eventLoop.makePromise())
         if !self.keepAlive {
+            let loopBoundContext = NIOLoopBound(context, eventLoop: context.eventLoop)
             promise!.futureResult.whenComplete { (_: Result<Void, Error>) in
+                let context = loopBoundContext.value
                 context.close(promise: nil)
             }
         }
@@ -206,7 +212,7 @@ open class ServerHandler: ChannelInboundHandler {
 //            return ctx.eventLoop.makeSucceededFuture(continuousWrite(ctx))
 //        }
 
-        guard let fileIO = self.fileIO else {
+        guard self.fileIO != nil else {
             return ctx.eventLoop.makeFailedFuture(IOError.init(errnoCode: ENOENT, reason: "webroot not found"))
         }
 
@@ -215,33 +221,23 @@ open class ServerHandler: ChannelInboundHandler {
         if let index = path.firstIndex(of: "?") {
             path = path[path.startIndex...path.index(before: index)].description
         }
-
-        return fileIO.openFile(path: path, eventLoop: ctx.eventLoop).map { (file, region) -> Void in
-            var responseStarted = false
-            let response = self.responseHead(request: request, fileRegion: region, contentType: path.contentType)
-            return fileIO.readChunked(
-                fileRegion: region,
-                chunkSize: 32 * 1024,
-                allocator: ctx.channel.allocator,
-                eventLoop: ctx.eventLoop) { buffer in
-                    if !responseStarted {
-                        responseStarted = true
-                        ctx.write(self.wrapOutboundOut(.head(response)), promise: nil)
-                    }
-                    return ctx.writeAndFlush(self.wrapOutboundOut(.body(.byteBuffer(buffer))))
-                }.flatMap { () -> EventLoopFuture<Void> in
-                    let p = ctx.eventLoop.makePromise(of: Void.self)
-                    self.completeResponse(ctx, trailers: nil, promise: p)
-                    return p.futureResult
-                }.flatMapError { error in
-                    if !responseStarted {
-                        return ctx.eventLoop.makeFailedFuture(error)
-                    } else {
-                        return ctx.close()
-                    }
-                }.whenComplete { _ in
-                    _ = try? file.close()
-                }
+        
+        do {
+            let data = try Data(contentsOf: URL(fileURLWithPath: path))
+            var response = httpResponseHead(request: request, status: .ok)
+            response.headers.add(name: "Content-Length", value: "\(data.count)")
+            response.headers.add(name: "Content-Type", value: path.contentType)
+            
+            var buffer = ctx.channel.allocator.buffer(capacity: data.count)
+            buffer.writeBytes(data)
+            
+            ctx.write(self.wrapOutboundOut(.head(response)), promise: nil)
+            ctx.write(self.wrapOutboundOut(.body(.byteBuffer(buffer))), promise: nil)
+            let p = ctx.eventLoop.makePromise(of: Void.self)
+            self.completeResponse(ctx, trailers: nil, promise: p)
+            return p.futureResult
+        } catch {
+            return ctx.eventLoop.makeFailedFuture(IOError(errnoCode: ENOENT, reason: error.localizedDescription))
         }
     }
         
@@ -295,8 +291,10 @@ open class ServerHandler: ChannelInboundHandler {
     }
     
     private func responseError(_ ctx: ChannelHandlerContext, _ request: HTTPRequestHead, _ error: Error) -> EventLoopFuture<Void> {
+        let loopBoundContext = NIOLoopBound(ctx, eventLoop: ctx.eventLoop)
         return self.errorHandler(ctx, request, error).map { response -> Void in
-            self.processResponse(ctx: ctx, response: response)
+            let context = loopBoundContext.value
+            self.processResponse(ctx: context, response: response)
         }
     }
     

@@ -6,24 +6,32 @@
 //
 
 import Foundation
+import NIOConcurrencyHelpers
 
-public struct ZenIoC {
+public final class ZenIoC: @unchecked Sendable {
     
     fileprivate var factories = [String: Any]()
+    private let lock = NIOLock()
     
-    public static var shared = ZenIoC()
+    public static let shared = ZenIoC()
     
-    public mutating func register<T>(factory: @escaping () -> T) {
+    private init() {}
+    
+    public func register<T>(factory: @escaping () -> T) {
         let key = String(describing: T.self)
-        factories[key] = factory
+        lock.withLock {
+            factories[key] = factory
+        }
     }
     
     public func resolve<T>() -> T {
         let key = String(describing: T.self)
-        if let factory = factories[key] as? () -> T {
-            return factory()
-        } else {
-            fatalError("not found")
+        return lock.withLock {
+            if let factory = factories[key] as? () -> T {
+                return factory()
+            } else {
+                fatalError("not found")
+            }
         }
     }
 }

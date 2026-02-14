@@ -10,16 +10,16 @@ import NIO
 import NIOHTTP1
 import Logging
 
-extension HTTPMethod : Hashable {
+extension HTTPMethod: @retroactive Hashable {
     public func hash(into hasher: inout Hasher) {
-        hasher.combine("\(self)")
+        hasher.combine(String(describing: self))
     }
 }
 
 public typealias HttpHandler = (HttpRequest, HttpResponse) -> Void
 public typealias ErrorHandler = (ChannelHandlerContext, HTTPRequestHead, Error) -> EventLoopFuture<HttpResponse>
 
-struct Route {
+struct Route: @unchecked Sendable {
     var filter: Bool
     var pattern: String
     var regex: NSRegularExpression?
@@ -27,7 +27,7 @@ struct Route {
     var params: [String: Array<String>.Index]
 }
 
-public class Router {
+public class Router: @unchecked Sendable {
     private var routes: Dictionary<HTTPMethod, [Route]>
     
     public init() {
@@ -158,5 +158,3 @@ public class Router {
         }
     }
 }
-
-

@@ -10,6 +10,7 @@ import NIO
 import Logging
 
 public typealias Login = (_ username: String, _ password: String) -> EventLoopFuture<String>
+public typealias AsyncLogin = @Sendable (_ username: String, _ password: String) async throws -> String
 
 public struct Account : Codable {
     public var username: String = ""

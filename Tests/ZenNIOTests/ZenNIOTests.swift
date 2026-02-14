@@ -285,9 +285,9 @@ final class ZenNIOTests: XCTestCase {
     
     func testStart() {
         let server = ZenNIO(logs: [.file])
-//        DispatchQueue.global().asyncAfter(deadline: .now() + 3) {
-//            server.stop()
-//        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 3) {
+            server.stop()
+        }
         XCTAssertNoThrow(try server.start())
     }
     
@@ -298,7 +298,7 @@ final class ZenNIOTests: XCTestCase {
         XCTAssertTrue(FileManager.default.createFile(atPath: "private.pem", contents: key, attributes: nil))
 
         let server = ZenNIO()
-        DispatchQueue.global().asyncAfter(deadline: .now() + 60) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
             server.stop()
         }
 
@@ -333,7 +333,7 @@ final class ZenNIOTests: XCTestCase {
 //    }
     
     
-    static var allTests = [
+    static let allTests = [
         ("testRouter", testRouter),
         ("testHttpRequest", testHttpRequest),
         ("testHttpResponse", testHttpResponse),

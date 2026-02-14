@@ -9,7 +9,7 @@ import Foundation
 import NIO
 import NIOHTTP1
 
-public class HttpRequest {
+public class HttpRequest: @unchecked Sendable {
     public var eventLoop: EventLoop!
     public var clientIp: String!
     public var session: Session?

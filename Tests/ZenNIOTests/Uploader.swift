@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import UniformTypeIdentifiers
 
 public class Uploader {
 
@@ -110,11 +111,10 @@ public class Uploader {
 
     private static func mimeType(for url: URL) -> String {
         let pathExtension = url.pathExtension
-        
-        if let uti = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, pathExtension as NSString, nil)?.takeRetainedValue() {
-            if let mimetype = UTTypeCopyPreferredTagWithClass(uti, kUTTagClassMIMEType)?.takeRetainedValue() {
-                return mimetype as String
-            }
+
+        if let type = UTType(filenameExtension: pathExtension),
+           let mimeType = type.preferredMIMEType {
+            return mimeType
         }
         return "application/octet-stream"
     }

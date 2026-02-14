@@ -10,7 +10,7 @@ import NIO
 import NIOHTTP1
 import NIOHTTPCompression
 
-public class HttpResponse {
+public class HttpResponse: @unchecked Sendable {
     public var status: HTTPResponseStatus = .ok
     public var headers = HTTPHeaders()
     public var body: ByteBuffer
@@ -78,4 +78,3 @@ public class HttpResponse {
 //        }
     }
 }
-
