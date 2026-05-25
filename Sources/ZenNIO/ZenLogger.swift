@@ -7,10 +7,16 @@
 
 import Foundation
 import Logging
+import NIOConcurrencyHelpers
 
 
 public enum Target: Sendable {
     case console, file
+}
+
+private enum ZenLoggerBootstrapState {
+    static let lock = NIOLock()
+    nonisolated(unsafe) static var didBootstrap = false
 }
 
 /// Outputs logs to a `Console`.
@@ -68,6 +74,17 @@ public struct ZenLogger: LogHandler {
         set { self.metadata[key] = newValue }
     }
     
+    /// See `LogHandler.log(event:)`.
+    public func log(event: LogEvent) {
+        self.emit(
+            level: event.level,
+            message: event.message,
+            metadata: event.metadata,
+            file: event.file,
+            line: event.line
+        )
+    }
+
     /// See `LogHandler.log(level:message:metadata:file:function:line:)`.
     public func log(
         level: Logger.Level,
@@ -76,6 +93,16 @@ public struct ZenLogger: LogHandler {
         source: String,
         file: String,
         function: String,
+        line: UInt
+    ) {
+        self.emit(level: level, message: message, metadata: metadata, file: file, line: line)
+    }
+
+    private func emit(
+        level: Logger.Level,
+        message: Logger.Message,
+        metadata: Logger.Metadata?,
+        file: String,
         line: UInt
     ) {
         var text: String = ""
@@ -172,8 +199,15 @@ extension LoggingSystem {
     ///   - level: The minimum level of message that the logger will output. This defaults to `.debug`, the lowest level.
     ///   - metadata: Extra metadata to log with the message. This defaults to an empty dictionary.
     public static func bootstrap(targets: [Target], level: Logger.Level = .info, metadata: Logger.Metadata = [:]) {
-        self.bootstrap { label in
-            return ZenLogger(label: label, targets: targets, level: level, metadata: metadata)
+        ZenLoggerBootstrapState.lock.withLock {
+            guard !ZenLoggerBootstrapState.didBootstrap else {
+                return
+            }
+
+            self.bootstrap { label in
+                return ZenLogger(label: label, targets: targets, level: level, metadata: metadata)
+            }
+            ZenLoggerBootstrapState.didBootstrap = true
         }
     }
 }

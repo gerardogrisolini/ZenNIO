@@ -150,6 +150,7 @@ public class ZenNIO: @unchecked Sendable {
 
         // This will never unblock as we don't close the ServerChannel
         try channel?.closeFuture.wait()
+        self.channel = nil
     }
     
     public func start() async throws {
@@ -190,7 +191,9 @@ public class ZenNIO: @unchecked Sendable {
                     // child channels are handled by the configured pipeline handlers
                 }
             }
+            self.channel = nil
         } catch {
+            self.channel = nil
             try? await threadPool?.shutdownGracefully()
             try? await eventLoopGroup.shutdownGracefully()
             throw error
@@ -201,18 +204,24 @@ public class ZenNIO: @unchecked Sendable {
     }
     
     public func stop() {
-        channel?.flush()
-        channel?.close().whenComplete({ result in
+        guard let channel else {
+            return
+        }
+        self.channel = nil
+        channel.flush()
+        channel.close().whenComplete({ result in
             let log = "☯️ ZenNIO terminated"
             self.logger.info(Logger.Message(stringLiteral: log))
         })
     }
     
     public func stop() async throws {
-        channel?.flush()
-        if let channel {
-            try await channel.close().get()
+        guard let channel else {
+            return
         }
+        self.channel = nil
+        channel.flush()
+        try await channel.close().get()
         let log = "☯️ ZenNIO terminated"
         logger.info(Logger.Message(stringLiteral: log))
     }

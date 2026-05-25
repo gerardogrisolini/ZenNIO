@@ -68,7 +68,7 @@ public final class HttpResponseCompressor: ChannelDuplexHandler, RemovableChanne
     }
 
     // Private variable for storing stream data.
-    private var stream = z_stream()
+    private var stream = cnioextras_z_stream()
 
     private var algorithm: CompressionAlgorithm?
 
@@ -197,14 +197,21 @@ public final class HttpResponseCompressor: ChannelDuplexHandler, RemovableChanne
             windowBits = 16 + 15
         }
 
-        let rc = CNIOExtrasZlib_deflateInit2(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, windowBits, 8, Z_DEFAULT_STRATEGY)
-        precondition(rc == Z_OK, "Unexpected return from zlib init: \(rc)")
+        let rc = CNIOExtrasZlib_deflateInit2(
+            &stream,
+            CNIOEXTRAS_Z_DEFAULT_COMPRESSION,
+            CNIOEXTRAS_Z_DEFLATED,
+            windowBits,
+            8,
+            CNIOEXTRAS_Z_DEFAULT_STRATEGY
+        )
+        precondition(rc == CNIOEXTRAS_Z_OK, "Unexpected return from zlib init: \(rc)")
     }
 
     private func deinitializeEncoder() {
         // We deliberately discard the result here because we just want to free up
         // the pending data.
-        deflateEnd(&stream)
+        cnioextras_z_deflateEnd(&stream)
     }
 
     /// Emits all pending buffered writes to the network, optionally compressing the
@@ -296,7 +303,7 @@ private struct PartialHTTPResponse {
         body.reserveCapacity(initialBufferSize)
     }
 
-    mutating private func compressBody(compressor: inout z_stream, allocator: ByteBufferAllocator, flag: Int32) -> ByteBuffer? {
+    mutating private func compressBody(compressor: inout cnioextras_z_stream, allocator: ByteBufferAllocator, flag: Int32) -> ByteBuffer? {
         guard body.readableBytes > 0 else {
             return nil
         }
@@ -304,7 +311,7 @@ private struct PartialHTTPResponse {
         // deflateBound() provides an upper limit on the number of bytes the input can
         // compress to. We add 5 bytes to handle the fact that Z_SYNC_FLUSH will append
         // an empty stored block that is 5 bytes long.
-        let bufferSize = Int(deflateBound(&compressor, UInt(body.readableBytes)))
+        let bufferSize = Int(cnioextras_z_deflateBound(&compressor, UInt(body.readableBytes))) + 5
         var outputBuffer = allocator.buffer(capacity: bufferSize)
 
         // Now do the one-shot compression. All the data should have been consumed.
@@ -327,8 +334,8 @@ private struct PartialHTTPResponse {
     ///
     /// Calling this function resets the buffer, freeing any excess memory allocated in the internal
     /// buffer and losing all copies of the other HTTP data. At this point it may freely be reused.
-    mutating func flush(compressor: inout z_stream, allocator: ByteBufferAllocator) -> (HTTPResponseHead?, ByteBuffer?, HTTPServerResponsePart?) {
-        let flag = mustFlush ? Z_FINISH : Z_SYNC_FLUSH
+    mutating func flush(compressor: inout cnioextras_z_stream, allocator: ByteBufferAllocator) -> (HTTPResponseHead?, ByteBuffer?, HTTPServerResponsePart?) {
+        let flag = mustFlush ? CNIOEXTRAS_Z_FINISH : CNIOEXTRAS_Z_SYNC_FLUSH
 
         let body = compressBody(compressor: &compressor, allocator: allocator, flag: flag)
         if let bodyLength = body?.readableBytes, isCompleteResponse && bodyLength > 0 {
@@ -347,7 +354,7 @@ private struct PartialHTTPResponse {
     }
 }
 
-private extension z_stream {
+private extension cnioextras_z_stream {
     /// Executes deflate from one buffer to another buffer. The advantage of this method is that it
     /// will ensure that the stream is "safe" after each call (that is, that the stream does not have
     /// pointers to byte buffers any longer).
@@ -368,7 +375,7 @@ private extension z_stream {
             self.next_in = typedDataPtr.baseAddress!
 
             let rc = deflateToBuffer(buffer: &to, flag: flag)
-            precondition(rc == Z_OK || rc == Z_STREAM_END, "One-shot compression failed: \(rc)")
+            precondition(rc == CNIOEXTRAS_Z_OK || rc == CNIOEXTRAS_Z_STREAM_END, "One-shot compression failed: \(rc)")
 
             return typedDataPtr.count - Int(self.avail_in)
         }
@@ -378,14 +385,14 @@ private extension z_stream {
     /// This relies on having the input set by the previous caller: it will use whatever input was
     /// configured.
     private mutating func deflateToBuffer(buffer: inout ByteBuffer, flag: Int32) -> Int32 {
-        var rc = Z_OK
+        var rc = CNIOEXTRAS_Z_OK
 
         buffer.writeWithUnsafeMutableBytes(minimumWritableBytes: buffer.capacity) { outputPtr in
             let typedOutputPtr = UnsafeMutableBufferPointer(start: outputPtr.baseAddress!.assumingMemoryBound(to: UInt8.self),
                                                             count: outputPtr.count)
             self.avail_out = UInt32(typedOutputPtr.count)
             self.next_out = typedOutputPtr.baseAddress!
-            rc = deflate(&self, flag)
+            rc = cnioextras_z_deflate(&self, flag)
             return typedOutputPtr.count - Int(self.avail_out)
         }
 
