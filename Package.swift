@@ -14,11 +14,11 @@ let package = Package(
         .library(name: "ZenNIO", targets: ["ZenNIO"])
     ],
     dependencies: [
-        .package(url: "https://github.com/apple/swift-nio.git", from: "2.94.1"),
-        .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.36.0"),
-        .package(url: "https://github.com/apple/swift-nio-http2.git", from: "1.39.1"),
-        .package(url: "https://github.com/apple/swift-nio-extras.git", from: "1.32.1"),
-        .package(url: "https://github.com/apple/swift-log.git", from: "1.9.1")
+        .package(url: "https://github.com/apple/swift-nio.git", from: "2.100.0"),
+        .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.37.0"),
+        .package(url: "https://github.com/apple/swift-nio-http2.git", from: "1.44.0"),
+        .package(url: "https://github.com/apple/swift-nio-extras.git", from: "1.34.1"),
+        .package(url: "https://github.com/apple/swift-log.git", from: "1.12.1")
     ],
     targets: [
         .target(
